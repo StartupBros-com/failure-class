@@ -25,7 +25,7 @@ successful response into a provider failure.
 | `ENDPOINT_PROTOCOL` | The endpoint answered with a malformed or unexpected shape. |
 | `TIMEOUT_SLA` | Timeout or SLA breach: 408/429/504, timeout exceptions. |
 | `HARNESS_ABORT` | The harness cancelled, aborted, or limit-stopped the attempt. |
-| `RUNTIME_PROVIDER_WEDGED` | The serving runtime is unhealthy or wedged; any 5xx. |
+| `RUNTIME_PROVIDER_WEDGED` | The runtime is unhealthy, or a 5xx has no more specific diagnosis. |
 | `MODEL_QUALITY` | The model responded; the output failed scoring. |
 
 ## Use
@@ -59,10 +59,20 @@ observation=grader-error | classification=grader-failure | score=not-recorded | 
 These are deterministic teaching fixtures, not observations from a provider or
 replay. The grader exception is handled explicitly outside `classify_failure`.
 
-Precedence (highest first): model-quality-after-success, auth, timeout,
-connection, protocol, context/fit, wedged, abort, bare 5xx → wedged,
-scorer-failed alone → model-quality, none. HTTP status codes and exception
-types outrank text markers when both are present.
+A scorer miss after a successful response wins first. Next come 401/403,
+408/429/504, typed timeouts, then typed connection and DNS failures. These
+signals outrank message text, including when `URLError` wraps a typed cause.
+
+Otherwise the order is auth, timeout, connection, protocol, context/fit,
+wedged, abort, bare 5xx → wedged, scorer-failed alone → model-quality, none.
+A 5xx `HTTPError` is a server response, not evidence of a lost connection
+just because it inherits `URLError`. A more specific message such as
+“prompt too long” can still explain a 503. A 5xx reason phrase is not evidence
+of a client connection failure or local cancellation. For these two labels,
+`message=` counts as caller evidence unless it repeats the reason or starts
+with `backend`, `gateway`, `provider`, `server` or `upstream`. A limit alone
+isn't a harness limit. Unmapped wrapped client errors with no specific
+diagnosis retain the legacy `connection` fallback.
 
 ## Install
 
