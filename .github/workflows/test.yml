@@ -1,6 +1,9 @@
 name: test
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 jobs:
   test:
@@ -15,3 +18,17 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e .[test]
       - run: pytest -q
+
+  # The one check main requires, so its name must not change when a version in a matrix does.
+  # always(), because GitHub counts a skipped required check as passed.
+  ci:
+    needs: [test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
